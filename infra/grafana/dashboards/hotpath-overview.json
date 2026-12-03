@@ -1,0 +1,110 @@
+{
+  "annotations": { "list": [] },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "panels": [
+    {
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "id": 1,
+      "title": "Retrieval Latency (p50 / p95 / p99)",
+      "type": "timeseries",
+      "targets": [
+        { "expr": "histogram_quantile(0.50, sum(rate(hotpath_request_latency_seconds_bucket{operation=\"retrieve\"}[30s])) by (le))", "legendFormat": "p50" },
+        { "expr": "histogram_quantile(0.95, sum(rate(hotpath_request_latency_seconds_bucket{operation=\"retrieve\"}[30s])) by (le))", "legendFormat": "p95" },
+        { "expr": "histogram_quantile(0.99, sum(rate(hotpath_request_latency_seconds_bucket{operation=\"retrieve\"}[30s])) by (le))", "legendFormat": "p99" }
+      ]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1 }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 6, "x": 12, "y": 0 },
+      "id": 2,
+      "title": "Redis Cache Hit Rate",
+      "type": "timeseries",
+      "targets": [
+        { "expr": "sum(rate(hotpath_cache_requests_total{result=\"hit\"}[30s])) / clamp_min(sum(rate(hotpath_cache_requests_total{result=~\"hit|miss\"}[30s])), 1e-9)", "legendFormat": "hit_rate" },
+        { "expr": "sum(rate(hotpath_cache_requests_total{result=\"stale_hit\"}[30s])) / clamp_min(sum(rate(hotpath_cache_requests_total[30s])), 1e-9)", "legendFormat": "stale_fallback_rate" }
+      ]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1 }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 6, "x": 18, "y": 0 },
+      "id": 3,
+      "title": "Hedged Read Trigger & Win Rate",
+      "type": "timeseries",
+      "targets": [
+        { "expr": "sum(rate(hotpath_hedged_reads_total{outcome=\"triggered\"}[30s])) / clamp_min(sum(rate(hotpath_request_latency_seconds_count{operation=\"retrieve\"}[30s])), 1e-9)", "legendFormat": "hedge_trigger_rate" },
+        { "expr": "sum(rate(hotpath_hedged_reads_total{outcome=\"hedge_won\"}[30s])) / clamp_min(sum(rate(hotpath_hedged_reads_total{outcome=\"triggered\"}[30s])), 1e-9)", "legendFormat": "hedge_win_share" }
+      ]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "fieldConfig": { "defaults": { "min": 0, "max": 2 }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 8 },
+      "id": 4,
+      "title": "Circuit Breaker State (0=CLOSED, 1=HALF_OPEN, 2=OPEN)",
+      "type": "timeseries",
+      "targets": [
+        { "expr": "hotpath_circuit_breaker_state", "legendFormat": "{{dependency}}" }
+      ]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "fieldConfig": { "defaults": { "unit": "ops" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 8 },
+      "id": 5,
+      "title": "Error Rate by Operation & Type",
+      "type": "timeseries",
+      "targets": [
+        { "expr": "sum(rate(hotpath_errors_total[30s])) by (operation, error_type)", "legendFormat": "{{operation}}:{{error_type}}" }
+      ]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 8 },
+      "id": 6,
+      "title": "MongoDB Replica Set Replication Lag",
+      "type": "timeseries",
+      "targets": [
+        { "expr": "hotpath_mongo_replication_lag_seconds", "legendFormat": "{{member}}" }
+      ]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "fieldConfig": { "defaults": { "unit": "ops" }, "overrides": [] },
+      "gridPos": { "h": 7, "w": 12, "x": 0, "y": 16 },
+      "id": 7,
+      "title": "Request Coalescing (Single-Flight Leader vs Follower)",
+      "type": "timeseries",
+      "targets": [
+        { "expr": "sum(rate(hotpath_coalesced_requests_total[30s])) by (role)", "legendFormat": "{{role}}" }
+      ]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "fieldConfig": { "defaults": { "unit": "ops" }, "overrides": [] },
+      "gridPos": { "h": 7, "w": 12, "x": 12, "y": 16 },
+      "id": 8,
+      "title": "Kafka CDC Consumer Throughput (Applied vs Deduplicated)",
+      "type": "timeseries",
+      "targets": [
+        { "expr": "sum(rate(hotpath_cdc_events_processed_total[30s])) by (status)", "legendFormat": "{{status}}" }
+      ]
+    }
+  ],
+  "refresh": "5s",
+  "schemaVersion": 39,
+  "style": "dark",
+  "tags": ["hotpath", "mongodb", "resilience"],
+  "templating": { "list": [] },
+  "time": { "from": "now-15m", "to": "now" },
+  "title": "HotPath AI Memory Layer",
+  "uid": "hotpath-overview"
+}

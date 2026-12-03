@@ -1,0 +1,257 @@
+name: hotpath
+
+networks:
+  rs_net:
+    driver: bridge
+  mongo1_net:
+    driver: bridge
+  mongo2_net:
+    driver: bridge
+  mongo3_net:
+    driver: bridge
+
+volumes:
+  mongo1_data:
+  mongo2_data:
+  mongo3_data:
+  kafka_data:
+  prometheus_data:
+  grafana_data:
+
+services:
+  mongo1:
+    image: mongo:8.0
+    container_name: hotpath-mongo1
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all", "--wiredTigerCacheSizeGB", "0.35"]
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo1_data:/data/db
+    networks:
+      rs_net:
+        aliases:
+          - mongo1
+      mongo1_net:
+        aliases:
+          - mongo1-direct
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  mongo2:
+    image: mongo:8.0
+    container_name: hotpath-mongo2
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all", "--wiredTigerCacheSizeGB", "0.35"]
+    ports:
+      - "27018:27017"
+    volumes:
+      - mongo2_data:/data/db
+    networks:
+      rs_net:
+        aliases:
+          - mongo2
+      mongo2_net:
+        aliases:
+          - mongo2-direct
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  mongo3:
+    image: mongo:8.0
+    container_name: hotpath-mongo3
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all", "--wiredTigerCacheSizeGB", "0.35"]
+    ports:
+      - "27019:27017"
+    volumes:
+      - mongo3_data:/data/db
+    networks:
+      rs_net:
+        aliases:
+          - mongo3
+      mongo3_net:
+        aliases:
+          - mongo3-direct
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  mongo-init:
+    image: mongo:8.0
+    container_name: hotpath-mongo-init
+    depends_on:
+      mongo1:
+        condition: service_healthy
+      mongo2:
+        condition: service_healthy
+      mongo3:
+        condition: service_healthy
+    volumes:
+      - ./infra/mongo/init-rs.sh:/init-rs.sh:ro
+    entrypoint: ["bash", "/init-rs.sh"]
+    networks:
+      - rs_net
+    restart: "no"
+
+  toxiproxy:
+    image: ghcr.io/shopify/toxiproxy:2.9.0
+    container_name: hotpath-toxiproxy
+    command: ["-host", "0.0.0.0", "-config", "/etc/toxiproxy/toxiproxy.json"]
+    ports:
+      - "8474:8474"
+      - "27117:27117"
+      - "27118:27118"
+      - "27119:27119"
+    volumes:
+      - ./infra/toxiproxy/toxiproxy.json:/etc/toxiproxy/toxiproxy.json:ro
+    networks:
+      - rs_net
+      - mongo1_net
+      - mongo2_net
+      - mongo3_net
+    depends_on:
+      mongo-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "/toxiproxy-cli", "list"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7.4-alpine
+    container_name: hotpath-redis
+    command: ["redis-server", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    ports:
+      - "6379:6379"
+    networks:
+      - rs_net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  kafka:
+    image: apache/kafka:3.8.0
+    container_name: hotpath-kafka
+    ports:
+      - "9092:9092"
+      - "29092:29092"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://localhost:29092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_HEAP_OPTS: "-Xmx384m -Xms256m"
+      CLUSTER_ID: "MkU3OEVBNTcwNTJENDM2Qk"
+    volumes:
+      - kafka_data:/tmp/kraft-combined-logs
+    networks:
+      - rs_net
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  hotpath-api:
+    build: .
+    container_name: hotpath-api
+    ports:
+      - "8000:8000"
+    environment:
+      HOTPATH_MONGO_URI: "mongodb://mongo1:27017,mongo2:27017,mongo3:27017/?replicaSet=rs0"
+      HOTPATH_DIRECT_NODE_URIS: "mongo1:27017=mongodb://toxiproxy:27117/?directConnection=true,mongo2:27017=mongodb://toxiproxy:27118/?directConnection=true,mongo3:27017=mongodb://toxiproxy:27119/?directConnection=true"
+      HOTPATH_REDIS_URL: "redis://redis:6379/0"
+      HOTPATH_KAFKA_BOOTSTRAP: "kafka:9092"
+      HOTPATH_HNSW_SYNC_REDIS_CHANNEL: "hotpath:hnsw:sync"
+    networks:
+      - rs_net
+    depends_on:
+      mongo-init:
+        condition: service_completed_successfully
+      toxiproxy:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  cdc-worker:
+    build: .
+    container_name: hotpath-cdc
+    command: ["python", "-m", "hotpath.cdc.runner"]
+    ports:
+      - "8001:8001"
+    environment:
+      HOTPATH_MONGO_URI: "mongodb://mongo1:27017,mongo2:27017,mongo3:27017/?replicaSet=rs0"
+      HOTPATH_REDIS_URL: "redis://redis:6379/0"
+      HOTPATH_KAFKA_BOOTSTRAP: "kafka:9092"
+      HOTPATH_HNSW_SYNC_REDIS_CHANNEL: "hotpath:hnsw:sync"
+      HOTPATH_CDC_METRICS_PORT: "8001"
+    networks:
+      - rs_net
+    depends_on:
+      mongo-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8001/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: hotpath-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    networks:
+      - rs_net
+    depends_on:
+      - hotpath-api
+      - cdc-worker
+
+  grafana:
+    image: grafana/grafana:11.3.1
+    container_name: hotpath-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: hotpath
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    networks:
+      - rs_net
+    depends_on:
+      - prometheus

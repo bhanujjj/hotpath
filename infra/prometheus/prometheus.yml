@@ -1,0 +1,14 @@
+global:
+  scrape_interval: 2s
+  evaluation_interval: 2s
+
+scrape_configs:
+  - job_name: "hotpath-api"
+    static_configs:
+      - targets: ["hotpath-api:8000"]
+    metrics_path: /metrics
+
+  - job_name: "hotpath-cdc"
+    static_configs:
+      - targets: ["cdc-worker:8001"]
+    metrics_path: /metrics

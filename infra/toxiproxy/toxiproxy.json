@@ -1,0 +1,20 @@
+[
+  {
+    "name": "mongo1",
+    "listen": "0.0.0.0:27117",
+    "upstream": "mongo1-direct:27017",
+    "enabled": true
+  },
+  {
+    "name": "mongo2",
+    "listen": "0.0.0.0:27118",
+    "upstream": "mongo2-direct:27017",
+    "enabled": true
+  },
+  {
+    "name": "mongo3",
+    "listen": "0.0.0.0:27119",
+    "upstream": "mongo3-direct:27017",
+    "enabled": true
+  }
+]
