@@ -20,7 +20,7 @@ volumes:
 
 services:
   mongo1:
-    image: mongo:8.0
+    image: mongo:7.0
     container_name: hotpath-mongo1
     command: ["mongod", "--replSet", "rs0", "--bind_ip_all", "--wiredTigerCacheSizeGB", "0.35"]
     ports:
@@ -41,7 +41,7 @@ services:
       retries: 10
 
   mongo2:
-    image: mongo:8.0
+    image: mongo:7.0
     container_name: hotpath-mongo2
     command: ["mongod", "--replSet", "rs0", "--bind_ip_all", "--wiredTigerCacheSizeGB", "0.35"]
     ports:
@@ -62,7 +62,7 @@ services:
       retries: 10
 
   mongo3:
-    image: mongo:8.0
+    image: mongo:7.0
     container_name: hotpath-mongo3
     command: ["mongod", "--replSet", "rs0", "--bind_ip_all", "--wiredTigerCacheSizeGB", "0.35"]
     ports:
@@ -83,7 +83,7 @@ services:
       retries: 10
 
   mongo-init:
-    image: mongo:8.0
+    image: mongo:7.0
     container_name: hotpath-mongo-init
     depends_on:
       mongo1:

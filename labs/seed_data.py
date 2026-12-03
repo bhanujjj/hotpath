@@ -12,7 +12,9 @@ import httpx
 from pymongo import MongoClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from hotpath.embeddings import TOPICS, embed_text
+from labs.mongo_host import get_primary_client
 
 TEMPLATES = [
     "User asked about {topic} policy and preferred concise step-by-step troubleshooting.",
@@ -31,7 +33,7 @@ def seed(
 ) -> dict:
     t0 = time.perf_counter()
     rng = random.Random(42)
-    client = MongoClient(mongo_uri, serverSelectionTimeoutMS=5000)
+    client = get_primary_client(timeout_ms=5000)
     db = client["hotpath"]
 
     db["memories"].delete_many({"metadata.seeded": True})

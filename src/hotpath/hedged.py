@@ -102,5 +102,4 @@ async def execute_hedged_read(
     finally:
         for t in pending:
             t.cancel()
-        if pending:
-            await asyncio.gather(*pending, return_exceptions=True)
+            t.add_done_callback(lambda fut: None if fut.cancelled() else fut.exception())

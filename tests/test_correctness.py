@@ -8,24 +8,31 @@ import asyncio
 from datetime import datetime, timezone
 from pathlib import Path
 import sys
+import time
 import uuid
 
+from motor.motor_asyncio import AsyncIOMotorClient
 from pymongo import MongoClient, WriteConcern
 import pytest
 import redis.asyncio as aioredis
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from hotpath.cdc.consumer import IdempotentKafkaConsumer
 from hotpath.cdc.producer import ChangeStreamProducer
+from labs.mongo_host import direct_uri, discover_primary, get_primary_client, restore_mongo1_primary, wait_for_all_healthy
 
-RS_URI = "mongodb://localhost:27017,localhost:27018,localhost:27019/?replicaSet=rs0"
 REDIS_URL = "redis://localhost:6379/0"
 KAFKA_BOOTSTRAP = "localhost:29092"
 
 
 def test_w_majority_no_acknowledged_loss_on_stepdown() -> None:
-    client = MongoClient(RS_URI, serverSelectionTimeoutMS=5000, retryWrites=False)
-    coll = client["hotpath"].get_collection("correctness_test", write_concern=WriteConcern(w="majority", wtimeout=2500))
+    wait_for_all_healthy()
+    _, port = discover_primary()
+    client = MongoClient(direct_uri(port), directConnection=True, serverSelectionTimeoutMS=2500, retryWrites=False)
+    coll = client["hotpath"].get_collection(
+        "correctness_test", write_concern=WriteConcern(w="majority", wtimeout=2500)
+    )
     tag = f"corr-{uuid.uuid4().hex[:8]}"
     acked = []
 
@@ -40,18 +47,32 @@ def test_w_majority_no_acknowledged_loss_on_stepdown() -> None:
             coll.insert_one({"_id": doc_id, "tag": tag, "ts": datetime.now(timezone.utc)})
             acked.append(doc_id)
         except Exception:
-            pass
+            try:
+                _, new_port = discover_primary(timeout_ms=600)
+                if new_port != port:
+                    client.close()
+                    port = new_port
+                    client = MongoClient(
+                        direct_uri(port), directConnection=True, serverSelectionTimeoutMS=2500, retryWrites=False
+                    )
+                    coll = client["hotpath"].get_collection(
+                        "correctness_test", write_concern=WriteConcern(w="majority", wtimeout=2500)
+                    )
+            except Exception:
+                pass
+        time.sleep(0.05)
 
-    # Wait briefly for election & verify 100% of acknowledged docs persist
-    import time
-
-    time.sleep(3.0)
-    verify = client["hotpath"]["correctness_test"]
+    client.close()
+    wait_for_all_healthy()
+    time.sleep(1.0)
+    verify_client = get_primary_client(timeout_ms=3000)
+    verify = verify_client["hotpath"]["correctness_test"]
     found = {d["_id"] for d in verify.find({"tag": tag}, {"_id": 1})}
     assert len(acked) >= 10
     assert set(acked).issubset(found)
     verify.delete_many({"tag": tag})
-    client.close()
+    verify_client.close()
+    restore_mongo1_primary()
 
 
 @pytest.mark.asyncio
@@ -91,15 +112,13 @@ async def test_idempotent_cdc_consumer_skips_duplicates() -> None:
 
 @pytest.mark.asyncio
 async def test_resume_token_recovery_captures_missed_writes() -> None:
-    from motor.motor_asyncio import AsyncIOMotorClient
-
-    client = AsyncIOMotorClient(RS_URI, serverSelectionTimeoutMS=5000)
+    _, port = discover_primary()
+    client = AsyncIOMotorClient(direct_uri(port), directConnection=True, serverSelectionTimeoutMS=5000)
     db = client["hotpath"]
     topic = f"hotpath.test.resume.{uuid.uuid4().hex[:6]}"
     producer = ChangeStreamProducer(db, KAFKA_BOOTSTRAP, topic)
     producer.STATE_ID = f"test_resume_{uuid.uuid4().hex[:6]}"
 
-    # 1. Start producer, write doc1 so resume token is persisted
     stop1 = asyncio.Event()
     t1 = asyncio.create_task(producer.run(stop1))
     await asyncio.sleep(1.5)
@@ -122,15 +141,12 @@ async def test_resume_token_recovery_captures_missed_writes() -> None:
         await asyncio.sleep(0.2)
 
     assert producer.events_published >= 1
-    saved_token = await producer.load_resume_token()
-    assert saved_token is not None
+    assert await producer.load_resume_token() is not None
 
-    # 2. Simulate producer crash
     stop1.set()
     t1.cancel()
     await asyncio.gather(t1, return_exceptions=True)
 
-    # 3. Write doc2 & doc3 while producer is DOWN
     for idx in (2, 3):
         await db["memories"].insert_one(
             {
@@ -144,7 +160,6 @@ async def test_resume_token_recovery_captures_missed_writes() -> None:
             }
         )
 
-    # 4. Restart producer -> must resume from saved_token and publish doc2 & doc3
     producer2 = ChangeStreamProducer(db, KAFKA_BOOTSTRAP, topic)
     producer2.STATE_ID = producer.STATE_ID
     stop2 = asyncio.Event()
@@ -160,6 +175,8 @@ async def test_resume_token_recovery_captures_missed_writes() -> None:
     await asyncio.gather(t2, return_exceptions=True)
 
     assert producer2.events_published >= 2
-    await db["memories"].delete_many({"metadata.test_tag": tag})
-    await db["_cdc_state"].delete_one({"_id": producer.STATE_ID})
+    cleanup = get_primary_client(timeout_ms=3000)
+    cleanup["hotpath"]["memories"].delete_many({"metadata.test_tag": tag})
+    cleanup["hotpath"]["_cdc_state"].delete_one({"_id": producer.STATE_ID})
+    cleanup.close()
     client.close()

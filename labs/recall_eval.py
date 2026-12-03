@@ -11,12 +11,14 @@ import time
 from pymongo import MongoClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from hotpath.embeddings import TOPICS, embed_text
 from hotpath.hnsw_index import HNSWMemoryIndex
+from labs.mongo_host import get_primary_client
 
 
 def evaluate_recall(mongo_uri: str, out_path: Path, num_queries: int = 200, runs: int = 3) -> dict:
-    client = MongoClient(mongo_uri, serverSelectionTimeoutMS=5000)
+    client = get_primary_client(timeout_ms=5000)
     db = client["hotpath"]
 
     items: list[tuple[str, list[float]]] = []

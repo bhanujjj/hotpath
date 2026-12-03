@@ -1,0 +1,307 @@
+{
+  "rps": 100.0,
+  "duration_s": 15.0,
+  "runs": 3,
+  "variants": {
+    "1_baseline": {
+      "median": {
+        "throughput_rps": 95.73,
+        "p50_ms": 507.647,
+        "p95_ms": 3287.039,
+        "p99_ms": 4411.391,
+        "error_rate_pct": 0.0,
+        "errors": 0,
+        "cache_hit_rate_pct": 0.0,
+        "coalesced_rate_pct": 0.0,
+        "hedged_win_rate_pct": 0.0
+      },
+      "all_runs": [
+        {
+          "duration_s": 15.669,
+          "target_rps": 100.0,
+          "total_requests": 1500,
+          "throughput_rps": 95.73,
+          "p50_ms": 507.647,
+          "p95_ms": 3287.039,
+          "p99_ms": 4411.391,
+          "error_rate_pct": 0.0,
+          "errors": 0,
+          "cache_hit_rate_pct": 0.0,
+          "coalesced_rate_pct": 0.0,
+          "hedged_win_rate_pct": 0.0,
+          "stale_fallback_count": 0
+        },
+        {
+          "duration_s": 19.874,
+          "target_rps": 100.0,
+          "total_requests": 1498,
+          "throughput_rps": 75.38,
+          "p50_ms": 879.615,
+          "p95_ms": 4759.551,
+          "p99_ms": 6393.855,
+          "error_rate_pct": 0.0,
+          "errors": 0,
+          "cache_hit_rate_pct": 0.0,
+          "coalesced_rate_pct": 0.0,
+          "hedged_win_rate_pct": 0.0,
+          "stale_fallback_count": 0
+        },
+        {
+          "duration_s": 15.044,
+          "target_rps": 100.0,
+          "total_requests": 1501,
+          "throughput_rps": 99.78,
+          "p50_ms": 26.383,
+          "p95_ms": 287.743,
+          "p99_ms": 450.559,
+          "error_rate_pct": 0.0,
+          "errors": 0,
+          "cache_hit_rate_pct": 0.0,
+          "coalesced_rate_pct": 0.0,
+          "hedged_win_rate_pct": 0.0,
+          "stale_fallback_count": 0
+        }
+      ]
+    },
+    "2_plus_redis_cache": {
+      "median": {
+        "throughput_rps": 99.97,
+        "p50_ms": 3.251,
+        "p95_ms": 31.151,
+        "p99_ms": 59.071,
+        "error_rate_pct": 0.0,
+        "errors": 0,
+        "cache_hit_rate_pct": 69.95,
+        "coalesced_rate_pct": 0.0,
+        "hedged_win_rate_pct": 0.0
+      },
+      "all_runs": [
+        {
+          "duration_s": 15.005,
+          "target_rps": 100.0,
+          "total_requests": 1501,
+          "throughput_rps": 100.03,
+          "p50_ms": 3.983,
+          "p95_ms": 37.119,
+          "p99_ms": 86.143,
+          "error_rate_pct": 0.0,
+          "errors": 0,
+          "cache_hit_rate_pct": 69.95,
+          "coalesced_rate_pct": 0.0,
+          "hedged_win_rate_pct": 0.0,
+          "stale_fallback_count": 0
+        },
+        {
+          "duration_s": 15.037,
+          "target_rps": 100.0,
+          "total_requests": 1501,
+          "throughput_rps": 99.82,
+          "p50_ms": 3.251,
+          "p95_ms": 31.151,
+          "p99_ms": 59.071,
+          "error_rate_pct": 0.0,
+          "errors": 0,
+          "cache_hit_rate_pct": 69.33,
+          "coalesced_rate_pct": 0.0,
+          "hedged_win_rate_pct": 0.0,
+          "stale_fallback_count": 0
+        },
+        {
+          "duration_s": 15.014,
+          "target_rps": 100.0,
+          "total_requests": 1501,
+          "throughput_rps": 99.97,
+          "p50_ms": 3.169,
+          "p95_ms": 31.103,
+          "p99_ms": 48.479,
+          "error_rate_pct": 0.0,
+          "errors": 0,
+          "cache_hit_rate_pct": 71.01,
+          "coalesced_rate_pct": 0.0,
+          "hedged_win_rate_pct": 0.0,
+          "stale_fallback_count": 0
+        }
+      ]
+    },
+    "3_plus_coalescing": {
+      "median": {
+        "throughput_rps": 100.01,
+        "p50_ms": 3.833,
+        "p95_ms": 32.719,
+        "p99_ms": 58.335,
+        "error_rate_pct": 0.0,
+        "errors": 0,
+        "cache_hit_rate_pct": 69.95,
+        "coalesced_rate_pct": 0.34,
+        "hedged_win_rate_pct": 0.0
+      },
+      "all_runs": [
+        {
+          "duration_s": 15.009,
+          "target_rps": 100.0,
+          "total_requests": 1501,
+          "throughput_rps": 100.01,
+          "p50_ms": 3.833,
+          "p95_ms": 32.719,
+          "p99_ms": 58.335,
+          "error_rate_pct": 0.0,
+          "errors": 0,
+          "cache_hit_rate_pct": 69.95,
+          "coalesced_rate_pct": 0.34,
+          "hedged_win_rate_pct": 0.0,
+          "stale_fallback_count": 0
+        },
+        {
+          "duration_s": 15.016,
+          "target_rps": 100.0,
+          "total_requests": 1501,
+          "throughput_rps": 99.96,
+          "p50_ms": 4.259,
+          "p95_ms": 171.519,
+          "p99_ms": 516.095,
+          "error_rate_pct": 0.0,
+          "errors": 0,
+          "cache_hit_rate_pct": 69.26,
+          "coalesced_rate_pct": 0.41,
+          "hedged_win_rate_pct": 0.0,
+          "stale_fallback_count": 0
+        },
+        {
+          "duration_s": 15.005,
+          "target_rps": 100.0,
+          "total_requests": 1501,
+          "throughput_rps": 100.04,
+          "p50_ms": 2.905,
+          "p95_ms": 28.783,
+          "p99_ms": 37.343,
+          "error_rate_pct": 0.0,
+          "errors": 0,
+          "cache_hit_rate_pct": 71.07,
+          "coalesced_rate_pct": 0.34,
+          "hedged_win_rate_pct": 0.0,
+          "stale_fallback_count": 0
+        }
+      ]
+    },
+    "4_plus_hedged_reads": {
+      "median": {
+        "throughput_rps": 99.95,
+        "p50_ms": 3.745,
+        "p95_ms": 37.055,
+        "p99_ms": 82.943,
+        "error_rate_pct": 0.0,
+        "errors": 0,
+        "cache_hit_rate_pct": 69.88,
+        "coalesced_rate_pct": 0.41,
+        "hedged_win_rate_pct": 0.14
+      },
+      "all_runs": [
+        {
+          "duration_s": 15.006,
+          "target_rps": 100.0,
+          "total_requests": 1501,
+          "throughput_rps": 100.02,
+          "p50_ms": 3.741,
+          "p95_ms": 37.055,
+          "p99_ms": 82.943,
+          "error_rate_pct": 0.0,
+          "errors": 0,
+          "cache_hit_rate_pct": 69.88,
+          "coalesced_rate_pct": 0.41,
+          "hedged_win_rate_pct": 0.2,
+          "stale_fallback_count": 0
+        },
+        {
+          "duration_s": 15.028,
+          "target_rps": 100.0,
+          "total_requests": 1501,
+          "throughput_rps": 99.88,
+          "p50_ms": 3.745,
+          "p95_ms": 35.231,
+          "p99_ms": 57.759,
+          "error_rate_pct": 0.0,
+          "errors": 0,
+          "cache_hit_rate_pct": 69.26,
+          "coalesced_rate_pct": 0.41,
+          "hedged_win_rate_pct": 0.07,
+          "stale_fallback_count": 0
+        },
+        {
+          "duration_s": 15.017,
+          "target_rps": 100.0,
+          "total_requests": 1501,
+          "throughput_rps": 99.95,
+          "p50_ms": 3.931,
+          "p95_ms": 167.167,
+          "p99_ms": 534.015,
+          "error_rate_pct": 0.0,
+          "errors": 0,
+          "cache_hit_rate_pct": 70.66,
+          "coalesced_rate_pct": 0.76,
+          "hedged_win_rate_pct": 0.14,
+          "stale_fallback_count": 0
+        }
+      ]
+    },
+    "5_all_on_circuit_breaker": {
+      "median": {
+        "throughput_rps": 97.98,
+        "p50_ms": 3.669,
+        "p95_ms": 32.799,
+        "p99_ms": 62.815,
+        "error_rate_pct": 0.0,
+        "errors": 0,
+        "cache_hit_rate_pct": 69.23,
+        "coalesced_rate_pct": 0.48,
+        "hedged_win_rate_pct": 0.14
+      },
+      "all_runs": [
+        {
+          "duration_s": 15.004,
+          "target_rps": 100.0,
+          "total_requests": 1501,
+          "throughput_rps": 100.04,
+          "p50_ms": 3.669,
+          "p95_ms": 32.799,
+          "p99_ms": 62.815,
+          "error_rate_pct": 0.0,
+          "errors": 0,
+          "cache_hit_rate_pct": 69.95,
+          "coalesced_rate_pct": 0.34,
+          "hedged_win_rate_pct": 0.14,
+          "stale_fallback_count": 0
+        },
+        {
+          "duration_s": 15.269,
+          "target_rps": 100.0,
+          "total_requests": 1496,
+          "throughput_rps": 97.98,
+          "p50_ms": 3.103,
+          "p95_ms": 29.823,
+          "p99_ms": 54.303,
+          "error_rate_pct": 0.0,
+          "errors": 0,
+          "cache_hit_rate_pct": 69.23,
+          "coalesced_rate_pct": 0.48,
+          "hedged_win_rate_pct": 0.21,
+          "stale_fallback_count": 0
+        },
+        {
+          "duration_s": 18.01,
+          "target_rps": 100.0,
+          "total_requests": 1480,
+          "throughput_rps": 82.17,
+          "p50_ms": 673.279,
+          "p95_ms": 3903.487,
+          "p99_ms": 5595.135,
+          "error_rate_pct": 0.0,
+          "errors": 0,
+          "cache_hit_rate_pct": 68.92,
+          "coalesced_rate_pct": 2.23,
+          "hedged_win_rate_pct": 0.14,
+          "stale_fallback_count": 0
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,219 @@
+{
+  "runs": 3,
+  "scenarios": {
+    "stepdown_w1": {
+      "median": {
+        "attempted": 356,
+        "acknowledged": 267,
+        "acknowledged_but_lost": 0,
+        "unavailability_window_s": 3.367,
+        "time_to_recover_s": 3.418,
+        "write_p50_ms": 1.24,
+        "write_p95_ms": 5.12
+      },
+      "all_runs": [
+        {
+          "fault": "primary_stepdown",
+          "w": "1",
+          "primary_before": "mongo1:27017",
+          "attempted": 356,
+          "acknowledged": 267,
+          "acknowledged_but_lost": 0,
+          "unavailability_window_s": 3.276,
+          "time_to_recover_s": 3.324,
+          "write_p50_ms": 1.41,
+          "write_p95_ms": 6.14
+        },
+        {
+          "fault": "primary_stepdown",
+          "w": "1",
+          "primary_before": "mongo1:27017",
+          "attempted": 358,
+          "acknowledged": 272,
+          "acknowledged_but_lost": 0,
+          "unavailability_window_s": 3.383,
+          "time_to_recover_s": 3.471,
+          "write_p50_ms": 1.17,
+          "write_p95_ms": 3.84
+        },
+        {
+          "fault": "primary_stepdown",
+          "w": "1",
+          "primary_before": "mongo1:27017",
+          "attempted": 353,
+          "acknowledged": 263,
+          "acknowledged_but_lost": 0,
+          "unavailability_window_s": 3.367,
+          "time_to_recover_s": 3.418,
+          "write_p50_ms": 1.24,
+          "write_p95_ms": 5.12
+        }
+      ]
+    },
+    "stepdown_w_majority": {
+      "median": {
+        "attempted": 302,
+        "acknowledged": 217,
+        "acknowledged_but_lost": 0,
+        "unavailability_window_s": 3.118,
+        "time_to_recover_s": 3.191,
+        "write_p50_ms": 6.8,
+        "write_p95_ms": 11.87
+      },
+      "all_runs": [
+        {
+          "fault": "primary_stepdown",
+          "w": "majority",
+          "primary_before": "mongo1:27017",
+          "attempted": 300,
+          "acknowledged": 225,
+          "acknowledged_but_lost": 0,
+          "unavailability_window_s": 3.059,
+          "time_to_recover_s": 3.191,
+          "write_p50_ms": 6.69,
+          "write_p95_ms": 11.87
+        },
+        {
+          "fault": "primary_stepdown",
+          "w": "majority",
+          "primary_before": "mongo1:27017",
+          "attempted": 304,
+          "acknowledged": 217,
+          "acknowledged_but_lost": 0,
+          "unavailability_window_s": 3.35,
+          "time_to_recover_s": 3.408,
+          "write_p50_ms": 6.8,
+          "write_p95_ms": 10.86
+        },
+        {
+          "fault": "primary_stepdown",
+          "w": "majority",
+          "primary_before": "mongo1:27017",
+          "attempted": 302,
+          "acknowledged": 214,
+          "acknowledged_but_lost": 0,
+          "unavailability_window_s": 3.118,
+          "time_to_recover_s": 3.178,
+          "write_p50_ms": 6.82,
+          "write_p95_ms": 19.12
+        }
+      ]
+    },
+    "partition_w1": {
+      "median": {
+        "attempted": 186,
+        "acknowledged": 131,
+        "acknowledged_but_lost": 116,
+        "unavailability_window_s": 1.387,
+        "time_to_recover_s": 6.95,
+        "write_p50_ms": 1.13,
+        "write_p95_ms": 3.06
+      },
+      "all_runs": [
+        {
+          "fault": "network_partition",
+          "w": "1",
+          "attempted": 186,
+          "acknowledged": 131,
+          "acknowledged_but_lost": 116,
+          "lost_sample_ids": [
+            "partition-w1-e0652567-00015",
+            "partition-w1-e0652567-00016",
+            "partition-w1-e0652567-00017",
+            "partition-w1-e0652567-00018",
+            "partition-w1-e0652567-00019"
+          ],
+          "unavailability_window_s": 1.263,
+          "time_to_recover_s": 6.95,
+          "write_p50_ms": 1.08,
+          "write_p95_ms": 3.06
+        },
+        {
+          "fault": "network_partition",
+          "w": "1",
+          "attempted": 177,
+          "acknowledged": 121,
+          "acknowledged_but_lost": 106,
+          "lost_sample_ids": [
+            "partition-w1-cc7d5133-00015",
+            "partition-w1-cc7d5133-00016",
+            "partition-w1-cc7d5133-00017",
+            "partition-w1-cc7d5133-00018",
+            "partition-w1-cc7d5133-00019"
+          ],
+          "unavailability_window_s": 1.387,
+          "time_to_recover_s": 6.944,
+          "write_p50_ms": 1.6,
+          "write_p95_ms": 9.84
+        },
+        {
+          "fault": "network_partition",
+          "w": "1",
+          "attempted": 197,
+          "acknowledged": 134,
+          "acknowledged_but_lost": 119,
+          "lost_sample_ids": [
+            "partition-w1-62ed2459-00015",
+            "partition-w1-62ed2459-00016",
+            "partition-w1-62ed2459-00017",
+            "partition-w1-62ed2459-00018",
+            "partition-w1-62ed2459-00019"
+          ],
+          "unavailability_window_s": 1.51,
+          "time_to_recover_s": 7.386,
+          "write_p50_ms": 1.13,
+          "write_p95_ms": 2.75
+        }
+      ]
+    },
+    "partition_w_majority": {
+      "median": {
+        "attempted": 58,
+        "acknowledged": 15,
+        "acknowledged_but_lost": 0,
+        "unavailability_window_s": 3.312,
+        "time_to_recover_s": 7.061,
+        "write_p50_ms": 477.03,
+        "write_p95_ms": 483.86
+      },
+      "all_runs": [
+        {
+          "fault": "network_partition",
+          "w": "majority",
+          "attempted": 58,
+          "acknowledged": 15,
+          "acknowledged_but_lost": 0,
+          "lost_sample_ids": [],
+          "unavailability_window_s": 2.751,
+          "time_to_recover_s": 7.061,
+          "write_p50_ms": 480.4,
+          "write_p95_ms": 492.96
+        },
+        {
+          "fault": "network_partition",
+          "w": "majority",
+          "attempted": 81,
+          "acknowledged": 15,
+          "acknowledged_but_lost": 0,
+          "lost_sample_ids": [],
+          "unavailability_window_s": 3.312,
+          "time_to_recover_s": 6.939,
+          "write_p50_ms": 6.73,
+          "write_p95_ms": 10.71
+        },
+        {
+          "fault": "network_partition",
+          "w": "majority",
+          "attempted": 19,
+          "acknowledged": 15,
+          "acknowledged_but_lost": 0,
+          "lost_sample_ids": [],
+          "unavailability_window_s": 3.874,
+          "time_to_recover_s": 8.913,
+          "write_p50_ms": 477.03,
+          "write_p95_ms": 483.86
+        }
+      ]
+    }
+  }
+}

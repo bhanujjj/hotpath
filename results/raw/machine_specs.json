@@ -1,0 +1,9 @@
+{
+  "os": "macOS-26.6.2-arm64-arm-64bit",
+  "arch": "arm64",
+  "python": "3.12.4",
+  "cpu": "Apple M2",
+  "cpu_cores": 8,
+  "ram_bytes": 8589934592,
+  "ram_gb": 8.0
+}

@@ -348,25 +348,28 @@ class MemoryService:
                 mem_coll = self.mongo.db["memories"]
                 fact_coll = self.mongo.db["facts"]
 
-            if candidate_ids:
+            async def _fetch_cands() -> list[dict]:
+                if not candidate_ids:
+                    return []
                 cand_filter = {**mongo_filter, "_id": {"$in": candidate_ids}}
-                cand_cursor = mem_coll.find(cand_filter, projection).limit(max(k * 4, 40))
-                cand_docs = await cand_cursor.to_list(length=max(k * 4, 40))
-            else:
-                cand_docs = []
+                return await mem_coll.find(cand_filter, projection).limit(max(k * 4, 40)).to_list(
+                    length=max(k * 4, 40)
+                )
 
-            # Also fetch recent memories + facts for this agent from MongoDB (uses ESR index)
-            recent_cursor = (
-                mem_coll.find(mongo_filter, projection)
-                .sort("created_at", -1)
-                .limit(k)
+            async def _fetch_recent() -> list[dict]:
+                return await mem_coll.find(mongo_filter, projection).sort("created_at", -1).limit(k).to_list(
+                    length=k
+                )
+
+            async def _fetch_facts() -> list[dict]:
+                return await fact_coll.find(
+                    {"agent_id": agent_id},
+                    {"_id": 0, "key": 1, "value": 1, "confidence": 1},
+                ).limit(10).to_list(length=10)
+
+            cand_docs, recent_docs, facts_docs = await asyncio.gather(
+                _fetch_cands(), _fetch_recent(), _fetch_facts()
             )
-            recent_docs = await recent_cursor.to_list(length=k)
-            facts_cursor = fact_coll.find(
-                {"agent_id": agent_id},
-                {"_id": 0, "key": 1, "value": 1, "confidence": 1},
-            ).limit(10)
-            facts_docs = await facts_cursor.to_list(length=10)
 
             seen = {str(d["_id"]): d for d in cand_docs}
             for d in recent_docs:

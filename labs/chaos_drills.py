@@ -16,10 +16,10 @@ import httpx
 from pymongo import MongoClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from hotpath.embeddings import TOPICS
 from labs.load_gen import VARIANTS, build_query_payload
-
-RS_URI = "mongodb://localhost:27017,localhost:27018,localhost:27019/?replicaSet=rs0"
+from labs.mongo_host import restore_mongo1_primary, wait_for_all_healthy
 
 
 def _docker_env() -> dict[str, str]:
@@ -34,7 +34,7 @@ def ensure_cluster_healthy(api_url: str, toxiproxy_url: str) -> None:
     for c in ("hotpath-mongo1", "hotpath-mongo2", "hotpath-mongo3", "hotpath-cdc"):
         subprocess.run(["docker", "start", c], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
     subprocess.run(
-        ["docker", "network", "connect", "hotpath_rs_net", "hotpath-mongo1"],
+        ["docker", "network", "connect", "--alias", "mongo1", "hotpath_rs_net", "hotpath-mongo1"],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         env=env,
@@ -47,27 +47,8 @@ def ensure_cluster_healthy(api_url: str, toxiproxy_url: str) -> None:
             except Exception:
                 pass
 
-    rs = MongoClient(RS_URI, serverSelectionTimeoutMS=5000)
-    deadline = time.monotonic() + 45.0
-    while time.monotonic() < deadline:
-        try:
-            st = rs.admin.command("replSetGetStatus")
-            members = st.get("members", [])
-            healthy = [m for m in members if m.get("health") == 1 and m.get("stateStr") in ("PRIMARY", "SECONDARY")]
-            primaries = [m for m in members if m.get("stateStr") == "PRIMARY"]
-            if len(healthy) == 3 and len(primaries) == 1:
-                break
-        except Exception:
-            pass
-        time.sleep(0.5)
-    # Prefer mongo1 as primary before starting a drill
-    try:
-        if rs.admin.command("hello").get("primary") != "mongo1:27017":
-            rs.admin.command("replSetStepDown", 8, force=True)
-            time.sleep(2.5)
-    except Exception:
-        pass
-    rs.close()
+    wait_for_all_healthy(timeout_s=45.0)
+    restore_mongo1_primary()
 
     # Wait for API health
     deadline = time.monotonic() + 20.0
@@ -182,7 +163,7 @@ async def run_chaos_window(
             if drill_name == "kill_primary":
                 subprocess.Popen(["docker", "start", "hotpath-mongo1"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
             elif drill_name == "partition_node":
-                subprocess.Popen(["docker", "network", "connect", "hotpath_rs_net", "hotpath-mongo1"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
+                subprocess.Popen(["docker", "network", "connect", "--alias", "mongo1", "hotpath_rs_net", "hotpath-mongo1"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
             elif drill_name == "slow_node":
                 with httpx.Client(base_url=toxiproxy_url, timeout=3.0) as tc:
                     try:

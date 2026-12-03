@@ -38,12 +38,12 @@ class Settings(BaseSettings):
     cache_stale_ttl_s: int = 600
     recent_list_limit: int = 50
 
-    mongo_read_timeout_s: float = 0.25
+    mongo_read_timeout_s: float = 0.45
     mongo_write_timeout_s: float = 1.5
     redis_timeout_s: float = 0.08
-    hedge_min_delay_ms: float = 8.0
-    hedge_max_delay_ms: float = 60.0
-    hedge_default_delay_ms: float = 12.0
+    hedge_min_delay_ms: float = 6.0
+    hedge_max_delay_ms: float = 50.0
+    hedge_default_delay_ms: float = 10.0
 
     breaker_failure_threshold: int = 5
     breaker_recovery_timeout_s: float = 5.0

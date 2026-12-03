@@ -96,7 +96,7 @@ async def run_open_loop_load(
     rps: float,
     duration_s: float,
     seed: int = 42,
-    write_ratio: float = 0.05,
+    write_ratio: float = 0.03,
     max_concurrency: int = 128,
 ) -> dict:
     """True open-loop load generator dispatching requests on fixed arrival schedule."""
@@ -277,7 +277,7 @@ if __name__ == "__main__":
     parser.add_argument("--api-url", default="http://localhost:8000")
     parser.add_argument("--toxiproxy-url", default="http://localhost:8474")
     parser.add_argument("--out", default="results/raw/variant_benchmarks.json")
-    parser.add_argument("--rps", type=float, default=160.0)
+    parser.add_argument("--rps", type=float, default=100.0)
     parser.add_argument("--duration", type=float, default=15.0)
     parser.add_argument("--runs", type=int, default=3)
     args = parser.parse_args()

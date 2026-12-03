@@ -1,0 +1,410 @@
+{
+  "load_info": {
+    "documents": 1000000,
+    "load_seconds": 65.04,
+    "reused_existing": false
+  },
+  "runs": 3,
+  "patterns": {
+    "q1_esr_agent_recent_high_imp": {
+      "description": "Equality (agent_id) + Sort (created_at desc) + Range (importance >= 0.7)",
+      "before": {
+        "stage": "SORT -> COLLSCAN",
+        "nReturned": 20,
+        "docsExamined": 1000000,
+        "keysExamined": 0,
+        "execTimeMs": 960,
+        "all_runs": [
+          {
+            "stage": "SORT -> COLLSCAN",
+            "nReturned": 20,
+            "docsExamined": 1000000,
+            "keysExamined": 0,
+            "execTimeMs": 2754
+          },
+          {
+            "stage": "SORT -> COLLSCAN",
+            "nReturned": 20,
+            "docsExamined": 1000000,
+            "keysExamined": 0,
+            "execTimeMs": 930
+          },
+          {
+            "stage": "SORT -> COLLSCAN",
+            "nReturned": 20,
+            "docsExamined": 1000000,
+            "keysExamined": 0,
+            "execTimeMs": 960
+          }
+        ]
+      },
+      "after": {
+        "stage": "LIMIT -> FETCH -> IXSCAN",
+        "nReturned": 20,
+        "docsExamined": 20,
+        "keysExamined": 22,
+        "execTimeMs": 0,
+        "all_runs": [
+          {
+            "stage": "LIMIT -> FETCH -> IXSCAN",
+            "nReturned": 20,
+            "docsExamined": 20,
+            "keysExamined": 22,
+            "execTimeMs": 111
+          },
+          {
+            "stage": "LIMIT -> FETCH -> IXSCAN",
+            "nReturned": 20,
+            "docsExamined": 20,
+            "keysExamined": 22,
+            "execTimeMs": 0
+          },
+          {
+            "stage": "LIMIT -> FETCH -> IXSCAN",
+            "nReturned": 20,
+            "docsExamined": 20,
+            "keysExamined": 22,
+            "execTimeMs": 0
+          }
+        ]
+      }
+    },
+    "q2_agent_topic_recent": {
+      "description": "Filter (agent_id + metadata.topic) + Sort (created_at desc)",
+      "before": {
+        "stage": "SORT -> COLLSCAN",
+        "nReturned": 20,
+        "docsExamined": 1000000,
+        "keysExamined": 0,
+        "execTimeMs": 764,
+        "all_runs": [
+          {
+            "stage": "SORT -> COLLSCAN",
+            "nReturned": 20,
+            "docsExamined": 1000000,
+            "keysExamined": 0,
+            "execTimeMs": 1818
+          },
+          {
+            "stage": "SORT -> COLLSCAN",
+            "nReturned": 20,
+            "docsExamined": 1000000,
+            "keysExamined": 0,
+            "execTimeMs": 683
+          },
+          {
+            "stage": "SORT -> COLLSCAN",
+            "nReturned": 20,
+            "docsExamined": 1000000,
+            "keysExamined": 0,
+            "execTimeMs": 764
+          }
+        ]
+      },
+      "after": {
+        "stage": "LIMIT -> FETCH -> IXSCAN",
+        "nReturned": 20,
+        "docsExamined": 20,
+        "keysExamined": 20,
+        "execTimeMs": 2,
+        "all_runs": [
+          {
+            "stage": "LIMIT -> FETCH -> IXSCAN",
+            "nReturned": 20,
+            "docsExamined": 20,
+            "keysExamined": 20,
+            "execTimeMs": 72
+          },
+          {
+            "stage": "LIMIT -> FETCH -> IXSCAN",
+            "nReturned": 20,
+            "docsExamined": 20,
+            "keysExamined": 20,
+            "execTimeMs": 1
+          },
+          {
+            "stage": "LIMIT -> FETCH -> IXSCAN",
+            "nReturned": 20,
+            "docsExamined": 20,
+            "keysExamined": 20,
+            "execTimeMs": 2
+          }
+        ]
+      }
+    },
+    "q3_session_history": {
+      "description": "Session replay (agent_id + session_id) + Sort (created_at desc)",
+      "before": {
+        "stage": "SORT -> COLLSCAN",
+        "nReturned": 20,
+        "docsExamined": 1000000,
+        "keysExamined": 0,
+        "execTimeMs": 700,
+        "all_runs": [
+          {
+            "stage": "SORT -> COLLSCAN",
+            "nReturned": 20,
+            "docsExamined": 1000000,
+            "keysExamined": 0,
+            "execTimeMs": 1904
+          },
+          {
+            "stage": "SORT -> COLLSCAN",
+            "nReturned": 20,
+            "docsExamined": 1000000,
+            "keysExamined": 0,
+            "execTimeMs": 700
+          },
+          {
+            "stage": "SORT -> COLLSCAN",
+            "nReturned": 20,
+            "docsExamined": 1000000,
+            "keysExamined": 0,
+            "execTimeMs": 530
+          }
+        ]
+      },
+      "after": {
+        "stage": "LIMIT -> FETCH -> IXSCAN",
+        "nReturned": 20,
+        "docsExamined": 20,
+        "keysExamined": 20,
+        "execTimeMs": 0,
+        "all_runs": [
+          {
+            "stage": "LIMIT -> FETCH -> IXSCAN",
+            "nReturned": 20,
+            "docsExamined": 20,
+            "keysExamined": 20,
+            "execTimeMs": 35
+          },
+          {
+            "stage": "LIMIT -> FETCH -> IXSCAN",
+            "nReturned": 20,
+            "docsExamined": 20,
+            "keysExamined": 20,
+            "execTimeMs": 0
+          },
+          {
+            "stage": "LIMIT -> FETCH -> IXSCAN",
+            "nReturned": 20,
+            "docsExamined": 20,
+            "keysExamined": 20,
+            "execTimeMs": 0
+          }
+        ]
+      }
+    },
+    "q4_multikey_tags_imp": {
+      "description": "Multikey tag filter (tags) + Range (importance >= 0.85) + Sort",
+      "before": {
+        "stage": "SORT -> COLLSCAN",
+        "nReturned": 20,
+        "docsExamined": 1000000,
+        "keysExamined": 0,
+        "execTimeMs": 963,
+        "all_runs": [
+          {
+            "stage": "SORT -> COLLSCAN",
+            "nReturned": 20,
+            "docsExamined": 1000000,
+            "keysExamined": 0,
+            "execTimeMs": 697
+          },
+          {
+            "stage": "SORT -> COLLSCAN",
+            "nReturned": 20,
+            "docsExamined": 1000000,
+            "keysExamined": 0,
+            "execTimeMs": 1333
+          },
+          {
+            "stage": "SORT -> COLLSCAN",
+            "nReturned": 20,
+            "docsExamined": 1000000,
+            "keysExamined": 0,
+            "execTimeMs": 963
+          }
+        ]
+      },
+      "after": {
+        "stage": "LIMIT -> FETCH -> IXSCAN",
+        "nReturned": 20,
+        "docsExamined": 20,
+        "keysExamined": 20,
+        "execTimeMs": 0,
+        "all_runs": [
+          {
+            "stage": "LIMIT -> FETCH -> IXSCAN",
+            "nReturned": 20,
+            "docsExamined": 20,
+            "keysExamined": 20,
+            "execTimeMs": 18
+          },
+          {
+            "stage": "LIMIT -> FETCH -> IXSCAN",
+            "nReturned": 20,
+            "docsExamined": 20,
+            "keysExamined": 20,
+            "execTimeMs": 0
+          },
+          {
+            "stage": "LIMIT -> FETCH -> IXSCAN",
+            "nReturned": 20,
+            "docsExamined": 20,
+            "keysExamined": 20,
+            "execTimeMs": 0
+          }
+        ]
+      }
+    },
+    "q5_working_memory_ttl": {
+      "description": "Short-term working memory lookup on TTL-indexed expires_at",
+      "before": {
+        "stage": "LIMIT -> COLLSCAN",
+        "nReturned": 20,
+        "docsExamined": 20,
+        "keysExamined": 0,
+        "execTimeMs": 0,
+        "all_runs": [
+          {
+            "stage": "LIMIT -> COLLSCAN",
+            "nReturned": 20,
+            "docsExamined": 20,
+            "keysExamined": 0,
+            "execTimeMs": 0
+          },
+          {
+            "stage": "LIMIT -> COLLSCAN",
+            "nReturned": 20,
+            "docsExamined": 20,
+            "keysExamined": 0,
+            "execTimeMs": 0
+          },
+          {
+            "stage": "LIMIT -> COLLSCAN",
+            "nReturned": 20,
+            "docsExamined": 20,
+            "keysExamined": 0,
+            "execTimeMs": 0
+          }
+        ]
+      },
+      "after": {
+        "stage": "LIMIT -> FETCH -> IXSCAN",
+        "nReturned": 20,
+        "docsExamined": 20,
+        "keysExamined": 20,
+        "execTimeMs": 0,
+        "all_runs": [
+          {
+            "stage": "LIMIT -> FETCH -> IXSCAN",
+            "nReturned": 20,
+            "docsExamined": 20,
+            "keysExamined": 20,
+            "execTimeMs": 17
+          },
+          {
+            "stage": "LIMIT -> FETCH -> IXSCAN",
+            "nReturned": 20,
+            "docsExamined": 20,
+            "keysExamined": 20,
+            "execTimeMs": 0
+          },
+          {
+            "stage": "LIMIT -> FETCH -> IXSCAN",
+            "nReturned": 20,
+            "docsExamined": 20,
+            "keysExamined": 20,
+            "execTimeMs": 0
+          }
+        ]
+      }
+    }
+  },
+  "index_stats": {
+    "before_cleanup": [
+      {
+        "name": "_id_",
+        "ops": 0
+      },
+      {
+        "name": "idx_agent_topic_created",
+        "ops": 1
+      },
+      {
+        "name": "idx_unused_legacy_source",
+        "ops": 0
+      },
+      {
+        "name": "idx_tags_importance",
+        "ops": 1
+      },
+      {
+        "name": "idx_esr_agent_created_imp",
+        "ops": 1
+      },
+      {
+        "name": "idx_ttl_expires_at",
+        "ops": 1
+      },
+      {
+        "name": "idx_agent_session_created",
+        "ops": 1
+      }
+    ],
+    "removed_unused": [
+      "idx_unused_legacy_source"
+    ],
+    "after_cleanup": [
+      {
+        "name": "idx_agent_topic_created",
+        "ops": 1
+      },
+      {
+        "name": "idx_ttl_expires_at",
+        "ops": 1
+      },
+      {
+        "name": "idx_esr_agent_created_imp",
+        "ops": 1
+      },
+      {
+        "name": "_id_",
+        "ops": 0
+      },
+      {
+        "name": "idx_agent_session_created",
+        "ops": 1
+      },
+      {
+        "name": "idx_tags_importance",
+        "ops": 1
+      }
+    ]
+  },
+  "ttl_verification": {
+    "initial_docs": 60,
+    "expired_inserted": 50,
+    "active_inserted": 10,
+    "remaining_after_ttl_sweep": 10,
+    "deleted_count": 50,
+    "sweep_wait_s": 52.82
+  },
+  "schema_comparison": {
+    "sessions": 20000,
+    "events_total": 300000,
+    "read_median": {
+      "embedded_p50_ms": 0.349,
+      "embedded_p95_ms": 1.028,
+      "referenced_p50_ms": 0.745,
+      "referenced_p95_ms": 2.288
+    },
+    "write_median": {
+      "embedded_p50_ms": 6.157,
+      "embedded_p95_ms": 35.54,
+      "referenced_p50_ms": 5.992,
+      "referenced_p95_ms": 31.429
+    }
+  }
+}

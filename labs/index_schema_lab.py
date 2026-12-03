@@ -9,48 +9,50 @@ import statistics
 import sys
 import time
 
-from pymongo import ASCENDING, DESCENDING, MongoClient
+from pymongo import ASCENDING, DESCENDING, IndexModel, MongoClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from hotpath.embeddings import TOPICS
+from labs.mongo_host import get_primary_client
 
 RS_URI = "mongodb://localhost:27017,localhost:27018,localhost:27019/?replicaSet=rs0"
 
 
-def load_1m_documents(db, target_count: int = 1_000_000) -> dict:
+def load_1m_documents(db, target_count: int = 1_000_000, force_reload: bool = False) -> dict:
     coll = db["memories_1m"]
     existing = coll.estimated_document_count()
-    if existing >= target_count:
+    if existing >= target_count and not force_reload:
         print(f"[index_lab] memories_1m already has {existing:,} docs; skipping bulk load.")
         return {"documents": existing, "load_seconds": 0.0, "reused_existing": True}
 
     coll.drop()
-    rng = random.Random(99)
     now = datetime.now(timezone.utc)
     batch_size = 10_000
     t0 = time.perf_counter()
 
-    # Pre-generate reusable templates to maximize bulk insert throughput
     tags_pool = ["sla-critical", "auth", "billing", "k8s", "mongo", "onboarding", "latency", "audit"]
     for start in range(0, target_count, batch_size):
         docs = []
         end = min(start + batch_size, target_count)
         for i in range(start, end):
+            # Use coprime strides so agent_id, topic, importance, and working-memory flag are independent
             agent_id = f"agent-{i % 500:03d}"
             session_id = f"sess-{(i // 500) % 50:03d}"
-            topic = TOPICS[i % len(TOPICS)]
+            topic = TOPICS[((i // 500) + i * 7) % len(TOPICS)]
             created_at = now - timedelta(minutes=(i % 20_000))
-            is_short_term = (i % 10 == 0)
+            is_short_term = ((i // 500) % 10 == 0)
+            imp = round((((i // 500) * 17 + i) % 100) / 100.0, 2)
             doc = {
                 "agent_id": agent_id,
                 "session_id": session_id,
                 "memory_type": "working" if is_short_term else "episodic",
-                "importance": round((i % 100) / 100.0, 2),
+                "importance": imp,
                 "metadata": {
                     "topic": topic,
                     "source": "tool" if (i % 3 == 0) else "chat",
                 },
-                "tags": [tags_pool[i % len(tags_pool)], tags_pool[(i + 3) % len(tags_pool)]],
+                "tags": [tags_pool[((i // 500) + i) % len(tags_pool)], tags_pool[(i + 3) % len(tags_pool)]],
                 "text": f"Memory event {i} on {topic} for {agent_id} in {session_id}",
                 "created_at": created_at,
                 "expires_at": (now + timedelta(hours=1)) if is_short_term else None,
@@ -86,7 +88,7 @@ def _extract_stage(plan: dict) -> str:
 def explain_median(coll, query_fn, runs: int = 3) -> dict:
     trials = []
     for _ in range(runs):
-        exp = query_fn(coll).explain("executionStats")
+        exp = query_fn(coll).explain()
         stats = exp["executionStats"]
         trials.append(
             {
@@ -254,11 +256,11 @@ def run_schema_comparison(db, runs: int = 3) -> dict:
     }
 
 
-def main(out_path: Path, docs: int = 1_000_000, runs: int = 3) -> None:
-    client = MongoClient(RS_URI, serverSelectionTimeoutMS=5000)
+def main(out_path: Path, docs: int = 1_000_000, runs: int = 3, force_reload: bool = False) -> None:
+    client = get_primary_client(timeout_ms=180_000)
     db = client["hotpath"]
 
-    load_info = load_1m_documents(db, target_count=docs)
+    load_info = load_1m_documents(db, target_count=docs, force_reload=force_reload)
     coll = db["memories_1m"]
 
     # Drop all secondary indexes except _id before "before" measurements
@@ -288,13 +290,15 @@ def main(out_path: Path, docs: int = 1_000_000, runs: int = 3) -> None:
             "index": ([("agent_id", ASCENDING), ("session_id", ASCENDING), ("created_at", DESCENDING)], "idx_agent_session_created"),
         },
         "q4_multikey_tags_imp": {
-            "description": "Multikey tag filter (tags) + Range (importance >= 0.8)",
-            "query_fn": lambda c: c.find({"tags": "sla-critical", "importance": {"$gte": 0.8}}).limit(20),
-            "index": ([("tags", ASCENDING), ("importance", ASCENDING)], "idx_tags_importance"),
+            "description": "Multikey tag filter (tags) + Range (importance >= 0.85) + Sort",
+            "query_fn": lambda c: c.find({"tags": "sla-critical", "importance": {"$gte": 0.85}})
+            .sort("importance", DESCENDING)
+            .limit(20),
+            "index": ([("tags", ASCENDING), ("importance", DESCENDING)], "idx_tags_importance"),
         },
         "q5_working_memory_ttl": {
             "description": "Short-term working memory lookup on TTL-indexed expires_at",
-            "query_fn": lambda c: c.find({"expires_at": {"$gt": now}, "agent_id": "agent-042"}).limit(20),
+            "query_fn": lambda c: c.find({"expires_at": {"$gt": now}}).limit(20),
             "index": ([("expires_at", ASCENDING)], "idx_ttl_expires_at", {"expireAfterSeconds": 0}),
         },
     }
@@ -304,14 +308,16 @@ def main(out_path: Path, docs: int = 1_000_000, runs: int = 3) -> None:
         print(f"[index_lab] Explaining BEFORE index: {key}...", flush=True)
         before_results[key] = explain_median(coll, spec["query_fn"], runs=runs)
 
-    # Create all designed indexes PLUS one intentionally unused index
+    # Create all designed indexes PLUS one intentionally unused index in one collection scan
     print("[index_lab] Building indexes on 1M documents...", flush=True)
+    models = []
     for spec in patterns.values():
         idx_spec = spec["index"]
         keys, name = idx_spec[0], idx_spec[1]
         kwargs = idx_spec[2] if len(idx_spec) > 2 else {}
-        coll.create_index(keys, name=name, **kwargs)
-    coll.create_index([("metadata.source", ASCENDING)], name="idx_unused_legacy_source")
+        models.append(IndexModel(keys, name=name, **kwargs))
+    models.append(IndexModel([("metadata.source", ASCENDING)], name="idx_unused_legacy_source"))
+    coll.create_indexes(models)
 
     after_results = {}
     for key, spec in patterns.items():
@@ -326,7 +332,11 @@ def main(out_path: Path, docs: int = 1_000_000, runs: int = 3) -> None:
         {"name": doc["name"], "ops": int(doc["accesses"]["ops"])}
         for doc in coll.aggregate([{"$indexStats": {}}])
     ]
-    unused_indexes = [s["name"] for s in index_stats_before if s["ops"] == 0 and s["name"] != "_id_"]
+    unused_indexes = [
+        s["name"]
+        for s in index_stats_before
+        if s["ops"] == 0 and s["name"] not in ("_id_", "idx_ttl_expires_at")
+    ]
     for idx_name in unused_indexes:
         coll.drop_index(idx_name)
     index_stats_after = [
@@ -370,5 +380,6 @@ if __name__ == "__main__":
     parser.add_argument("--out", default="results/raw/index_schema_lab.json")
     parser.add_argument("--docs", type=int, default=1_000_000)
     parser.add_argument("--runs", type=int, default=3)
+    parser.add_argument("--force-reload", action="store_true")
     args = parser.parse_args()
-    main(Path(args.out), args.docs, args.runs)
+    main(Path(args.out), args.docs, args.runs, args.force_reload)
