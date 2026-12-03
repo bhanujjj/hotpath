@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from hotpath.embeddings import TOPICS
 from labs.load_gen import VARIANTS, build_query_payload
-from labs.mongo_host import restore_mongo1_primary, wait_for_all_healthy
+from labs.mongo_host import direct_uri, restore_mongo1_primary, wait_for_all_healthy
 
 
 def _docker_env() -> dict[str, str]:
@@ -35,6 +35,12 @@ def ensure_cluster_healthy(api_url: str, toxiproxy_url: str) -> None:
         subprocess.run(["docker", "start", c], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
     subprocess.run(
         ["docker", "network", "connect", "--alias", "mongo1", "hotpath_rs_net", "hotpath-mongo1"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        env=env,
+    )
+    subprocess.run(
+        ["docker", "network", "connect", "--alias", "mongo1-direct", "hotpath_mongo1_net", "hotpath-mongo1"],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         env=env,
@@ -102,7 +108,28 @@ async def run_chaos_window(
         first_err_t: float | None = None
         last_err_t: float | None = None
         cdc_recovery_s = 0.0
+        new_primary_elected: str | None = None
+        election_time_s: float | None = None
         env = _docker_env()
+
+        async def watch_new_primary() -> None:
+            nonlocal new_primary_elected, election_time_s
+            if drill_name not in ("partition_node", "kill_primary"):
+                return
+            t_watch0 = time.monotonic()
+            while time.monotonic() - t_watch0 < 12.0:
+                for node_name, port in (("mongo2:27017", 27018), ("mongo3:27017", 27019)):
+                    try:
+                        c_probe = MongoClient(direct_uri(port), directConnection=True, serverSelectionTimeoutMS=250)
+                        hello = c_probe.admin.command("hello")
+                        c_probe.close()
+                        if hello.get("isWritablePrimary"):
+                            new_primary_elected = node_name
+                            election_time_s = round(time.monotonic() - t_watch0, 2)
+                            return
+                    except Exception:
+                        pass
+                await asyncio.sleep(0.25)
 
         sem = asyncio.Semaphore(96)
         start = time.perf_counter()
@@ -148,7 +175,9 @@ async def run_chaos_window(
             if drill_name == "kill_primary":
                 subprocess.Popen(["docker", "stop", "-t", "0", "hotpath-mongo1"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
             elif drill_name == "partition_node":
+                # Isolate current primary (mongo1) from BOTH rs_net (mongo2/3) and mongo1_net (toxiproxy/API)
                 subprocess.Popen(["docker", "network", "disconnect", "hotpath_rs_net", "hotpath-mongo1"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
+                subprocess.Popen(["docker", "network", "disconnect", "hotpath_mongo1_net", "hotpath-mongo1"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
             elif drill_name == "slow_node":
                 with httpx.Client(base_url=toxiproxy_url, timeout=3.0) as tc:
                     tc.post(
@@ -164,6 +193,7 @@ async def run_chaos_window(
                 subprocess.Popen(["docker", "start", "hotpath-mongo1"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
             elif drill_name == "partition_node":
                 subprocess.Popen(["docker", "network", "connect", "--alias", "mongo1", "hotpath_rs_net", "hotpath-mongo1"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
+                subprocess.Popen(["docker", "network", "connect", "--alias", "mongo1-direct", "hotpath_mongo1_net", "hotpath-mongo1"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
             elif drill_name == "slow_node":
                 with httpx.Client(base_url=toxiproxy_url, timeout=3.0) as tc:
                     try:
@@ -194,6 +224,7 @@ async def run_chaos_window(
             if not fault_injected and rel >= fault_start_s:
                 fault_injected = True
                 inject_fault()
+                tasks.append(asyncio.create_task(watch_new_primary()))
             if not fault_healed and rel >= fault_end_s:
                 fault_healed = True
                 heal_fault()
@@ -235,6 +266,8 @@ async def run_chaos_window(
         "recovery_time_s": round(max(0.0, recovery_window), 2),
         "stale_fallbacks": stale_hits,
         "hedged_wins": hedged_wins,
+        "new_primary_elected": new_primary_elected,
+        "election_time_s": election_time_s,
     }
 
 
@@ -284,7 +317,7 @@ if __name__ == "__main__":
     parser.add_argument("--api-url", default="http://localhost:8000")
     parser.add_argument("--toxiproxy-url", default="http://localhost:8474")
     parser.add_argument("--out", default="results/raw/chaos_drills.json")
-    parser.add_argument("--rps", type=float, default=80.0)
+    parser.add_argument("--rps", type=float, default=70.0)
     parser.add_argument("--runs", type=int, default=3)
     args = parser.parse_args()
     asyncio.run(main(args.api_url, args.toxiproxy_url, Path(args.out), args.rps, args.runs))

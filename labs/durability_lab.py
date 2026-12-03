@@ -1,6 +1,7 @@
-"""Durability Lab: w:1 vs w:majority under (a) primary step-down and (b) network partition."""
+"""Durability Lab: w:1 vs w:majority under step-down and high-volume network partition (>=1,000 writes/run)."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import json
 import os
@@ -8,6 +9,7 @@ from pathlib import Path
 import statistics
 import subprocess
 import sys
+import threading
 import time
 import uuid
 
@@ -96,7 +98,7 @@ def run_stepdown_trial(w: str | int) -> dict:
                     coll = current_client["hotpath"].get_collection(coll_name, write_concern=wc)
             except Exception:
                 pass
-        time.sleep(0.02)
+        time.sleep(0.01)
 
     current_client.close()
     wait_for_all_healthy()
@@ -127,114 +129,138 @@ def run_stepdown_trial(w: str | int) -> dict:
     }
 
 
-def run_partition_trial(w: str | int) -> dict:
-    """Partition mongo1 from mongo2/mongo3 on rs_net while client writes to mongo1 via Toxiproxy."""
+def run_partition_trial(w: str | int, num_threads: int = 8, min_attempts: int = 1200) -> dict:
+    """Partition mongo1 from mongo2/mongo3 on rs_net while 8 concurrent writer threads send >=1,000 writes."""
     restore_mongo1_primary()
     coll_name = "durability_lab"
     trial_id = f"partition-w{w}-{uuid.uuid4().hex[:8]}"
 
-    direct_client = MongoClient(
+    # Settle replication before pre-partition baseline
+    warmup_client = MongoClient(
         direct_uri(TOXIPROXY_PORTS["mongo1:27017"]),
         directConnection=True,
-        serverSelectionTimeoutMS=2000,
+        serverSelectionTimeoutMS=2500,
         socketTimeoutMS=2500,
-        retryWrites=False,
     )
-    # Wait until majority replication is healthy before starting pre-partition baseline
-    pre_coll = direct_client["hotpath"].get_collection(
-        coll_name, write_concern=WriteConcern(w="majority", wtimeout=5000)
+    warmup_coll = warmup_client["hotpath"].get_collection(
+        coll_name, write_concern=WriteConcern(w="majority", wtimeout=4000)
     )
     for _ in range(10):
         try:
-            pre_coll.insert_one({"_id": f"{trial_id}-warmup", "trial": trial_id, "phase": "warmup"})
+            warmup_coll.insert_one({"_id": f"{trial_id}-warmup", "trial": trial_id, "phase": "warmup"})
             break
         except PyMongoError:
             time.sleep(0.5)
+    warmup_client.close()
 
-    wc = WriteConcern(w=w, wtimeout=1000)
-    direct_coll = direct_client["hotpath"].get_collection(coll_name, write_concern=wc)
-
+    wc = WriteConcern(w=w, wtimeout=500)
+    lock = threading.Lock()
     acked_on_stale_primary: list[str] = []
     latencies_ms: list[float] = []
-    partitioned = False
-    reconnected = False
+    attempted_count = 0
     first_err_ts: float | None = None
     last_err_ts: float | None = None
+    stop_flag = threading.Event()
 
-    seq = 0
-    for _ in range(15):
-        doc_id = f"{trial_id}-{seq:05d}"
-        seq += 1
-        t0 = time.perf_counter()
-        direct_coll.insert_one({"_id": doc_id, "trial": trial_id, "w": str(w), "phase": "pre"})
-        latencies_ms.append((time.perf_counter() - t0) * 1000.0)
-        acked_on_stale_primary.append(doc_id)
-        time.sleep(0.02)
-
-    partition_ts = time.monotonic()
-    subprocess.run(
-        ["docker", "network", "disconnect", "hotpath_rs_net", "hotpath-mongo1"],
-        check=True,
-        env=_docker_env(),
-    )
-    partitioned = True
-
-    try:
-        while time.monotonic() - partition_ts < 4.5:
-            doc_id = f"{trial_id}-{seq:05d}"
-            seq += 1
+    def writer_worker(worker_id: int) -> None:
+        nonlocal attempted_count, first_err_ts, last_err_ts
+        c = MongoClient(
+            direct_uri(TOXIPROXY_PORTS["mongo1:27017"]),
+            directConnection=True,
+            serverSelectionTimeoutMS=1000,
+            socketTimeoutMS=1000,
+            retryWrites=False,
+        )
+        coll = c["hotpath"].get_collection(coll_name, write_concern=wc)
+        local_seq = 0
+        while not stop_flag.is_set():
+            doc_id = f"{trial_id}-w{worker_id}-{local_seq:05d}"
+            local_seq += 1
             t0 = time.perf_counter()
             try:
-                direct_coll.insert_one(
-                    {"_id": doc_id, "trial": trial_id, "w": str(w), "phase": "during_partition"}
-                )
-                latencies_ms.append((time.perf_counter() - t0) * 1000.0)
-                acked_on_stale_primary.append(doc_id)
+                coll.insert_one({"_id": doc_id, "trial": trial_id, "w": str(w)})
+                ms = (time.perf_counter() - t0) * 1000.0
+                with lock:
+                    attempted_count += 1
+                    acked_on_stale_primary.append(doc_id)
+                    latencies_ms.append(ms)
             except PyMongoError:
                 now = time.monotonic()
-                if first_err_ts is None:
-                    first_err_ts = now
-                last_err_ts = now
-            time.sleep(0.02)
+                with lock:
+                    attempted_count += 1
+                    if first_err_ts is None:
+                        first_err_ts = now
+                    last_err_ts = now
+        c.close()
 
-        rs_recovered_ts = time.monotonic()
-        for _ in range(30):
-            try:
-                node_name, port = discover_primary(timeout_ms=500)
-                if node_name != "mongo1:27017":
-                    maj_client = MongoClient(direct_uri(port), directConnection=True, serverSelectionTimeoutMS=1500)
-                    maj_coll = maj_client["hotpath"].get_collection(
-                        coll_name, write_concern=WriteConcern(w="majority", wtimeout=2000)
-                    )
-                    maj_coll.insert_one({"_id": f"{trial_id}-probe", "trial": trial_id, "phase": "post_election"})
-                    maj_client.close()
-                    rs_recovered_ts = time.monotonic()
+    partitioned = False
+    reconnected = False
+    with ThreadPoolExecutor(max_workers=num_threads) as pool:
+        futures = [pool.submit(writer_worker, i) for i in range(num_threads)]
+        # Brief 0.6s pre-partition baseline writes
+        time.sleep(0.6)
+
+        partition_ts = time.monotonic()
+        subprocess.run(
+            ["docker", "network", "disconnect", "hotpath_rs_net", "hotpath-mongo1"],
+            check=True,
+            env=_docker_env(),
+        )
+        partitioned = True
+
+        try:
+            # Keep writing for at least 5.0s AND until >= min_attempts
+            while True:
+                elapsed = time.monotonic() - partition_ts
+                with lock:
+                    cnt = attempted_count
+                if elapsed >= 5.0 and cnt >= min_attempts:
                     break
-            except Exception:
-                pass
-            time.sleep(0.25)
-    finally:
-        if partitioned and not reconnected:
-            subprocess.run(
-                ["docker", "network", "connect", "--alias", "mongo1", "hotpath_rs_net", "hotpath-mongo1"],
-                check=True,
-                env=_docker_env(),
-            )
-            reconnected = True
+                if elapsed >= 12.0:
+                    break
+                time.sleep(0.1)
+            stop_flag.set()
+            for f in futures:
+                f.result()
 
-    direct_client.close()
+            rs_recovered_ts = time.monotonic()
+            for _ in range(30):
+                try:
+                    node_name, port = discover_primary(timeout_ms=500)
+                    if node_name != "mongo1:27017":
+                        maj_client = MongoClient(direct_uri(port), directConnection=True, serverSelectionTimeoutMS=1500)
+                        maj_coll = maj_client["hotpath"].get_collection(
+                            coll_name, write_concern=WriteConcern(w="majority", wtimeout=2000)
+                        )
+                        maj_coll.insert_one({"_id": f"{trial_id}-probe", "trial": trial_id, "phase": "post_election"})
+                        maj_client.close()
+                        rs_recovered_ts = time.monotonic()
+                        break
+                except Exception:
+                    pass
+                time.sleep(0.25)
+        finally:
+            stop_flag.set()
+            if partitioned and not reconnected:
+                subprocess.run(
+                    ["docker", "network", "connect", "--alias", "mongo1", "hotpath_rs_net", "hotpath-mongo1"],
+                    check=True,
+                    env=_docker_env(),
+                )
+                reconnected = True
 
     rejoin_t0 = time.monotonic()
     wait_for_all_healthy(timeout_s=45.0)
     time.sleep(2.0)
     rejoin_s = time.monotonic() - rejoin_t0
 
-    verify_client = get_primary_client(timeout_ms=3000)
+    verify_client = get_primary_client(timeout_ms=5000)
     verify_coll = verify_client["hotpath"].get_collection(coll_name)
-    found = set(
-        d["_id"]
-        for d in verify_coll.find({"trial": trial_id, "_id": {"$in": acked_on_stale_primary}}, {"_id": 1})
-    )
+    found: set[str] = set()
+    for i in range(0, len(acked_on_stale_primary), 500):
+        chunk = acked_on_stale_primary[i : i + 500]
+        for d in verify_coll.find({"trial": trial_id, "_id": {"$in": chunk}}, {"_id": 1}):
+            found.add(d["_id"])
     verify_client.close()
 
     lost = [doc_id for doc_id in acked_on_stale_primary if doc_id not in found]
@@ -244,7 +270,7 @@ def run_partition_trial(w: str | int) -> dict:
     return {
         "fault": "network_partition",
         "w": str(w),
-        "attempted": seq,
+        "attempted": attempted_count,
         "acknowledged": len(acked_on_stale_primary),
         "acknowledged_but_lost": len(lost),
         "lost_sample_ids": lost[:5],
@@ -255,7 +281,7 @@ def run_partition_trial(w: str | int) -> dict:
     }
 
 
-def main(out_path: Path, runs: int = 3) -> None:
+def main(out_path: Path, stepdown_runs: int = 3, partition_runs: int = 5) -> None:
     subprocess.run(
         ["docker", "network", "connect", "--alias", "mongo1", "hotpath_rs_net", "hotpath-mongo1"],
         stdout=subprocess.DEVNULL,
@@ -273,18 +299,22 @@ def main(out_path: Path, runs: int = 3) -> None:
             c.close()
             time.sleep(1.0)
 
-    all_results: dict = {"runs": runs, "scenarios": {}}
+    all_results: dict = {
+        "stepdown_runs": stepdown_runs,
+        "partition_runs": partition_runs,
+        "scenarios": {},
+    }
     scenarios = [
-        ("stepdown_w1", run_stepdown_trial, 1),
-        ("stepdown_w_majority", run_stepdown_trial, "majority"),
-        ("partition_w1", run_partition_trial, 1),
-        ("partition_w_majority", run_partition_trial, "majority"),
+        ("stepdown_w1", run_stepdown_trial, 1, stepdown_runs),
+        ("stepdown_w_majority", run_stepdown_trial, "majority", stepdown_runs),
+        ("partition_w1", run_partition_trial, 1, partition_runs),
+        ("partition_w_majority", run_partition_trial, "majority", partition_runs),
     ]
 
-    for name, fn, w in scenarios:
+    for name, fn, w, n_runs in scenarios:
         trials = []
-        for idx in range(runs):
-            print(f"[durability_lab] Running {name} (run {idx + 1}/{runs})...", flush=True)
+        for idx in range(n_runs):
+            print(f"[durability_lab] Running {name} (run {idx + 1}/{n_runs})...", flush=True)
             res = fn(w)
             trials.append(res)
             print("  ->", json.dumps(res), flush=True)
@@ -299,17 +329,26 @@ def main(out_path: Path, runs: int = 3) -> None:
             "write_p95_ms",
         ]
         median_summary = {k: round(statistics.median(t[k] for t in trials), 3) for k in numeric_keys}
-        all_results["scenarios"][name] = {"median": median_summary, "all_runs": trials}
+        range_summary = {
+            k: [round(min(t[k] for t in trials), 3), round(max(t[k] for t in trials), 3)]
+            for k in numeric_keys
+        }
+        all_results["scenarios"][name] = {
+            "median": median_summary,
+            "range": range_summary,
+            "all_runs": trials,
+        }
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(all_results, indent=2))
-    print("\n=== DURABILITY LAB MEDIANS ===")
-    print(json.dumps({k: v["median"] for k, v in all_results["scenarios"].items()}, indent=2))
+    print("\n=== DURABILITY LAB MEDIANS & RANGES ===")
+    print(json.dumps({k: {"median": v["median"], "range": v["range"]} for k, v in all_results["scenarios"].items()}, indent=2))
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", default="results/raw/durability_lab.json")
-    parser.add_argument("--runs", type=int, default=3)
+    parser.add_argument("--stepdown-runs", type=int, default=3)
+    parser.add_argument("--partition-runs", type=int, default=5)
     args = parser.parse_args()
-    main(Path(args.out), args.runs)
+    main(Path(args.out), args.stepdown_runs, args.partition_runs)

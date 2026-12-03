@@ -7,8 +7,8 @@ PYTEST := .venv/bin/pytest
 up:
 	$(DOCKER) up -d --build
 	@echo "Waiting for HotPath API & CDC worker..."
-	@until curl -fsS http://localhost:8000/health >/dev/null 2>&1; do sleep 1; done
-	@until curl -fsS http://localhost:8001/health >/dev/null 2>&1; do sleep 1; done
+	@for i in $$(seq 1 90); do curl -fsS http://localhost:8000/health >/dev/null 2>&1 && break; sleep 1; done; curl -fsS http://localhost:8000/health >/dev/null
+	@for i in $$(seq 1 60); do curl -fsS http://localhost:8001/health >/dev/null 2>&1 && break; sleep 1; done; curl -fsS http://localhost:8001/health >/dev/null
 	@echo "HotPath stack is UP! API=http://localhost:8000 Grafana=http://localhost:3000 Prometheus=http://localhost:9090"
 
 down:

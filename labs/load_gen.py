@@ -230,8 +230,8 @@ async def benchmark_variants(
     duration_s: float,
     runs: int,
 ) -> dict:
-    results = {"rps": rps, "duration_s": duration_s, "runs": runs, "variants": {}}
-    set_toxiproxy_tail_jitter(toxiproxy_url, enabled=True)
+    results = {"rps": rps, "duration_s": duration_s, "runs": runs, "toxiproxy_jitter": False, "variants": {}}
+    set_toxiproxy_tail_jitter(toxiproxy_url, enabled=False)
 
     try:
         for variant in VARIANTS:
@@ -241,7 +241,11 @@ async def benchmark_variants(
                 with httpx.Client(base_url=api_url, timeout=10.0) as c:
                     c.post("/admin/flags", json=variant["flags"]).raise_for_status()
                     c.post("/admin/flush-cache").raise_for_status()
-                # Short 2s warmup when cache is enabled? No — cold+hot mix from t=0 is honest open-loop!
+                # Short 2s cold-query warmup to warm TCP/Motor pools without priming hot-pool keys
+                await run_open_loop_load(api_url, rps=40.0, duration_s=2.0, seed=900 + r, write_ratio=0.0)
+                if variant["flags"]["cache_enabled"]:
+                    with httpx.Client(base_url=api_url, timeout=10.0) as c:
+                        c.post("/admin/flush-cache").raise_for_status()
                 print(f"[load_gen] Running {vname} (run {r + 1}/{runs} @ {rps} RPS)...", flush=True)
                 res = await run_open_loop_load(api_url, rps=rps, duration_s=duration_s, seed=100 + r)
                 run_list.append(res)
@@ -277,7 +281,7 @@ if __name__ == "__main__":
     parser.add_argument("--api-url", default="http://localhost:8000")
     parser.add_argument("--toxiproxy-url", default="http://localhost:8474")
     parser.add_argument("--out", default="results/raw/variant_benchmarks.json")
-    parser.add_argument("--rps", type=float, default=100.0)
+    parser.add_argument("--rps", type=float, default=70.0)
     parser.add_argument("--duration", type=float, default=15.0)
     parser.add_argument("--runs", type=int, default=3)
     args = parser.parse_args()

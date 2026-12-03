@@ -20,8 +20,8 @@ class MongoManager:
         self.rs_client = AsyncIOMotorClient(
             settings.mongo_uri,
             serverSelectionTimeoutMS=2000,
-            connectTimeoutMS=1500,
-            socketTimeoutMS=2000,
+            connectTimeoutMS=1000,
+            socketTimeoutMS=10000,
             retryWrites=True,
         )
         self.db: AsyncIOMotorDatabase = self.rs_client[settings.mongo_db]
@@ -32,9 +32,9 @@ class MongoManager:
             self.direct_clients[node_name] = AsyncIOMotorClient(
                 uri,
                 directConnection=True,
-                serverSelectionTimeoutMS=500,
-                connectTimeoutMS=500,
-                socketTimeoutMS=1000,
+                serverSelectionTimeoutMS=250,
+                connectTimeoutMS=250,
+                socketTimeoutMS=300,
             )
 
         self.primary_node: str | None = None
@@ -59,7 +59,9 @@ class MongoManager:
         """Inspect `replSetGetStatus` to track current primary, secondaries, and replication lag."""
         lags: dict[str, float] = {}
         try:
-            status = await self.rs_client.admin.command("replSetGetStatus")
+            status = await asyncio.wait_for(
+                self.rs_client.admin.command("replSetGetStatus"), timeout=0.35
+            )
             members = status.get("members", [])
             primary_optime = None
             primary_name = None
@@ -76,6 +78,10 @@ class MongoManager:
 
             if primary_name:
                 self.primary_node = primary_name
+            elif secondaries:
+                self.primary_node = secondaries[0]
+            else:
+                self.primary_node = None
             self.secondary_nodes = secondaries
 
             if primary_optime is not None:
@@ -91,17 +97,23 @@ class MongoManager:
                         lags[name] = lag_s
                         MONGO_REPLICATION_LAG.labels(member=name).set(lag_s)
         except Exception:
-            # Fallback: try direct clients to discover primary/secondaries if RS monitor momentarily errors
+            # Fallback: probe direct clients to discover live primary/secondaries when RS view is stale
+            found_primary = None
+            found_secondaries: list[str] = []
             for node_name, client in self.direct_clients.items():
                 try:
-                    hello = await asyncio.wait_for(client.admin.command("hello"), timeout=0.4)
+                    hello = await asyncio.wait_for(client.admin.command("hello"), timeout=0.25)
                     if hello.get("isWritablePrimary"):
-                        self.primary_node = node_name
+                        found_primary = node_name
                     elif hello.get("secondary"):
-                        if node_name not in self.secondary_nodes:
-                            self.secondary_nodes.append(node_name)
+                        found_secondaries.append(node_name)
                 except Exception:
                     pass
+            if found_primary:
+                self.primary_node = found_primary
+            elif found_secondaries:
+                self.primary_node = found_secondaries[0]
+            self.secondary_nodes = found_secondaries
         return lags
 
     def pick_read_targets(self) -> tuple[str | None, str | None]:
@@ -126,7 +138,7 @@ class MongoManager:
 
     async def _monitor_loop(self) -> None:
         while True:
-            await asyncio.sleep(2.0)
+            await asyncio.sleep(0.5)
             await self.refresh_topology_and_lag()
 
     async def ensure_indexes(self) -> None:

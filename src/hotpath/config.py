@@ -30,25 +30,25 @@ class Settings(BaseSettings):
 
     embedding_dim: int = 128
     hnsw_max_elements: int = 100_000
-    hnsw_ef_construction: int = 128
-    hnsw_m: int = 16
-    hnsw_ef_search: int = 64
+    hnsw_ef_construction: int = 200
+    hnsw_m: int = 32
+    hnsw_ef_search: int = 128
 
     cache_fresh_ttl_s: int = 30
     cache_stale_ttl_s: int = 600
     recent_list_limit: int = 50
 
-    mongo_read_timeout_s: float = 0.45
+    mongo_read_timeout_s: float = 0.15
     mongo_write_timeout_s: float = 1.5
     redis_timeout_s: float = 0.08
     hedge_min_delay_ms: float = 6.0
-    hedge_max_delay_ms: float = 50.0
+    hedge_max_delay_ms: float = 40.0
     hedge_default_delay_ms: float = 10.0
 
-    breaker_failure_threshold: int = 5
-    breaker_recovery_timeout_s: float = 5.0
+    breaker_failure_threshold: int = 3
+    breaker_recovery_timeout_s: float = 1.5
     retry_max_attempts: int = 2
-    retry_base_delay_s: float = 0.015
+    retry_base_delay_s: float = 0.005
 
     cdc_metrics_port: int = 8001
 
